@@ -7,11 +7,21 @@ add_executable(PostalCodes
     "PostalCodes.h"
 )
 
-find_package(unofficial-sqlite3 CONFIG REQUIRED)
+if(MSVC)
+    find_package(unofficial-sqlite3 CONFIG REQUIRED)
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    find_package(SQLite3 REQUIRED)
+endif()
 
-target_link_libraries(PostalCodes PRIVATE
-    unofficial::sqlite3::sqlite3
-)
+if(MSVC)
+    target_link_libraries(PostalCodes PRIVATE
+        unofficial::sqlite3::sqlite3
+    )
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_link_libraries(PostalCodes PRIVATE
+        SQLite3::SQLite3
+    )
+endif()
 
 set_target_properties(PostalCodes PROPERTIES
     CXX_STANDARD 23

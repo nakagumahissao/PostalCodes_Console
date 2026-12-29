@@ -7,7 +7,13 @@
 #include <sqlite3.h>
 #include <string>
 #include <string_view>
-#include <windows.h>
+
+#if defined(_WIN32)
+    #include <windows.h>
+#else
+    #include <limits.h>
+    #include <unistd.h>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -32,6 +38,7 @@ namespace {
     using UniqueDb = std::unique_ptr<sqlite3, SqliteDbDeleter>;
     using UniqueStmt = std::unique_ptr<sqlite3_stmt, SqliteStmtDeleter>;
 
+#if defined(_WIN32)
     class ConsoleCodePageGuard {
     public:
         ConsoleCodePageGuard(UINT in_cp, UINT out_cp)
@@ -52,6 +59,12 @@ namespace {
         UINT prev_in_;
         UINT prev_out_;
     };
+#else
+    class ConsoleCodePageGuard {
+    public:
+        ConsoleCodePageGuard(unsigned int, unsigned int) noexcept {}
+    };
+#endif
 
     [[nodiscard]] constexpr bool is_valid_postal_input(std::string_view input) noexcept {
         if (input.size() != 8 || input[3] != '-') {
@@ -88,12 +101,22 @@ namespace {
     }
 
     [[nodiscard]] fs::path exe_directory() {
+#if defined(_WIN32)
         wchar_t buffer[MAX_PATH]{};
         const DWORD len = GetModuleFileNameW(nullptr, buffer, MAX_PATH);
         if (len == 0 || len == MAX_PATH) {
             return fs::current_path();
         }
         return fs::path(buffer).parent_path();
+#else
+        char buffer[PATH_MAX]{};
+        const ssize_t len = ::readlink("/proc/self/exe", buffer, sizeof(buffer) - 1);
+        if (len <= 0) {
+            return fs::current_path();
+        }
+        buffer[len] = '\0';
+        return fs::path(buffer).parent_path();
+#endif
     }
 
     [[nodiscard]] fs::path resolve_db_path(int argc, char* argv[]) {
@@ -132,8 +155,7 @@ namespace {
             if (text) {
                 std::string_view address(reinterpret_cast<const char*>(text));
                 std::cout << address << '\n';
-            }
-            else {
+            } else {
                 std::cout << '\n';
             }
             ++rows_found;
@@ -141,8 +163,7 @@ namespace {
 
         if (rc != SQLITE_DONE) {
             std::cerr << "Query execution failed: " << sqlite3_errmsg(db) << '\n';
-        }
-        else if (rows_found == 0) {
+        } else if (rows_found == 0) {
             std::cout << std::format("No address found for {}\n", yuubin_bango);
         }
     }
@@ -150,7 +171,11 @@ namespace {
 } // namespace
 
 int main(int argc, char* argv[]) {
+#if defined(_WIN32)
     const ConsoleCodePageGuard cp_guard(CP_UTF8, CP_UTF8);
+#else
+    const ConsoleCodePageGuard cp_guard(0, 0);
+#endif
 
     const fs::path db_path = resolve_db_path(argc, argv);
     const std::string db_path_utf8 = db_path.string();
@@ -158,7 +183,7 @@ int main(int argc, char* argv[]) {
     sqlite3* raw_db = nullptr;
     if (sqlite3_open_v2(db_path_utf8.c_str(), &raw_db, SQLITE_OPEN_READONLY, nullptr) != SQLITE_OK) {
         std::cerr << "Failed to open database '" << db_path_utf8 << "': "
-            << (raw_db ? sqlite3_errmsg(raw_db) : "out of memory") << '\n';
+                  << (raw_db ? sqlite3_errmsg(raw_db) : "out of memory") << '\n';
         if (raw_db) {
             sqlite3_close(raw_db);
         }
