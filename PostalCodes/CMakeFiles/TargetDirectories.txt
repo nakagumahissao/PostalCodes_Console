@@ -1,0 +1,3 @@
+/home/sandro/Projects/CPP/PostalCodes_Console/PostalCodes/CMakeFiles/PostalCodes.dir
+/home/sandro/Projects/CPP/PostalCodes_Console/PostalCodes/CMakeFiles/edit_cache.dir
+/home/sandro/Projects/CPP/PostalCodes_Console/PostalCodes/CMakeFiles/rebuild_cache.dir
